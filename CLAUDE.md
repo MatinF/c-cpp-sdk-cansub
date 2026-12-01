@@ -13,6 +13,10 @@ The overview may be out of date. When the overview and the behavior of a device 
 
 ```
 ├── docs                    # Auxiliary documentation.
+├── glue                    # Optional socket glue library, see glue/README.md.
+│   ├── include/cansub
+│   │   └── cansub_socket_glue.h  # The C-API of the socket glue.
+│   └── src                 # Glue core, helpers and the OS layer (os.h, one source per platform).
 ├── include
 │   └── cansub
 │       └── cansub_ffi.h    # The C-API for the CANsub library.
@@ -38,6 +42,7 @@ cmake --build build -j
 
 ## Library interface
 
+* The optional socket glue in `glue/` is the only code in this repository that owns sockets and threads. It uses the public C API only, so the core library stays sans-IO.
 * The library only trusts a single TLS certificate, which is embedded at build time from the file named by the CMake cache variable `CANSUB_ROOT_CERT`. It does not use the system trust store. There should never be a need to change this certificate, as all CANsub devices use the same root certificate.
 * The library is built as sans-IO. It handles TLS, HTTP, WebSocket and HDLC framing and CAN frame serialization, but it never touches a socket. The caller or glue code is responsible for the rest, including:
 

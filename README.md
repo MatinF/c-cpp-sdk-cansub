@@ -8,6 +8,7 @@ The core library is written in C and exposes a C API for other languages to cons
 
 ```
 ├── docs                # Auxiliary documentation for the core library.
+├── glue                # Optional socket glue: sockets, I/O thread and setup helpers on top of the core library.
 ├── include             # Global header files for the core library.
 └── src                 # Source code for the core library.
 ```
@@ -18,6 +19,11 @@ The spec is the C API defined in `include/cansub/cansub_ffi.h`.
 Auxiliary documentation can be found in the `docs` directory.
 
 ## Integration
+
+There are two ways to integrate the library:
+
+* **Socket glue** (`glue/`, `cansub::cansub_socket_glue`): The glue owns the sockets and an I/O thread, and optional helpers check the remote API version, set the bit rate, open and close. The host only handles frames, see `glue/README.md`. This suits drivers and tools without an event loop of their own.
+* **Core only** (`cansub::cansub`): The host drives the transports itself, e.g. with the sockets of its own framework. The rest of this section describes what that takes.
 
 As the library is sans-IO, the caller must handle the sockets and move bytes between them and the library according to the specification in the C API header file. The library uses up to two TCP streams at once:
 
@@ -40,6 +46,10 @@ cmake --build build -j
 ```
 
 This builds a static library that bundles the third-party code (`libcansub.a`, `cansub_static.lib` with MSVC) and a shared library (`libcansub.so`, `cansub.dll` on Windows).
+
+Options:
+
+* `CANSUB_BUILD_SOCKET_GLUE` (default ON on Windows and Linux): The socket glue, a static library.
 
 ## License
 

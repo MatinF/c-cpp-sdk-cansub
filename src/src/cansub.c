@@ -2016,6 +2016,7 @@ static char const *cansub_result_code_name(cansub_result code)
         CANSUB_NAME_CASE(CANSUB_RESULT_CONNECTION_LOST);
         CANSUB_NAME_CASE(CANSUB_RESULT_NOT_FOUND);
         CANSUB_NAME_CASE(CANSUB_RESULT_NOT_SUPPORTED);
+        CANSUB_NAME_CASE(CANSUB_RESULT_TIMEOUT);
         CANSUB_NAME_CASE(CANSUB_RESULT_ERROR);
         default:
         {

@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 
-/* Request POSIX.1-2008 declarations, which strict C11 (-std=c11) hides. Must come before any include. */
-#define _POSIX_C_SOURCE 200809L
+/* Linux: SOCK_NONBLOCK, SOCK_CLOEXEC, MSG_NOSIGNAL, TCP_USER_TIMEOUT and eventfd need the GNU declarations, which
+ * strict C11 (-std=c11) hides. Must come before any include. */
+#define _GNU_SOURCE
 
 /***********************************************************************************************************************
  * Includes.
@@ -13,6 +14,8 @@
 #include <netinet/tcp.h>
 #include <stdbool.h>
 #include <string.h>
+#include <sys/eventfd.h>
+#include <time.h>
 #include <unistd.h>
 
 /* Third-party includes. */
@@ -105,9 +108,9 @@ void glue_cond_destroy(glue_cond *cond)
     (void)pthread_cond_destroy(cond);
 }
 
-void glue_cond_signal(glue_cond *cond)
+void glue_cond_broadcast(glue_cond *cond)
 {
-    (void)pthread_cond_signal(cond);
+    (void)pthread_cond_broadcast(cond);
 }
 
 int glue_cond_wait(glue_cond *cond, glue_lock *lock, uint64_t deadline)
@@ -137,8 +140,7 @@ uint64_t glue_now(void)
     struct timespec ts;
     (void)clock_gettime(CLOCK_MONOTONIC, &ts);
 
-    uint64_t epoch = ts.tv_sec * 1000000000 + ts.tv_nsec;
-    return epoch;
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
 }
 
 bool glue_sleep_until(uint64_t deadline)
@@ -151,7 +153,7 @@ bool glue_sleep_until(uint64_t deadline)
     return clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL) != EINTR;
 }
 
-int glue_resolve(char const *host, struct sockaddr_in *out)
+glue_io glue_resolve(char const *host, struct sockaddr_in *out)
 {
     struct addrinfo const hints = {
         .ai_family   = AF_INET,
@@ -161,20 +163,23 @@ int glue_resolve(char const *host, struct sockaddr_in *out)
     struct addrinfo *list = NULL;
 
     int const err = getaddrinfo(host, "443", &hints, &list);
-    if (err == 0)
+    bool const found = (err == 0) && (list != NULL);
+    if (found)
     {
         memcpy(out, list->ai_addr, sizeof(*out));
-        freeaddrinfo(list);
-        list = NULL;
     }
-    return (err == 0) ? GLUE_IO_OK : GLUE_IO_ERROR;
+    if (list != NULL)
+    {
+        freeaddrinfo(list);
+    }
+    return found ? GLUE_IO_OK : GLUE_IO_ERROR;
 }
 
 /***********************************************************************************************************************
 * Public function definitions - Sockets.
 ***********************************************************************************************************************/
 
-int glue_net_init(void)
+glue_io glue_net_init(void)
 {
     return GLUE_IO_OK;
 }
@@ -198,15 +203,17 @@ glue_socket glue_socket_open(void)
             break;
         }
 
-        if (!set_int_option(s, IPPROTO_TCP, TCP_NODELAY, 1) ||
-            !set_int_option(s, SOL_SOCKET, SO_KEEPALIVE, 1) ||
-            !set_int_option(s, IPPROTO_TCP, TCP_KEEPIDLE, GLUE_KEEPALIVE_IDLE_S) ||
-            !set_int_option(s, IPPROTO_TCP, TCP_KEEPINTVL, GLUE_KEEPALIVE_INTVL_S) ||
-            !set_int_option(s, IPPROTO_TCP, TCP_KEEPCNT, GLUE_KEEPALIVE_CNT) ||
-            !set_int_option(s, IPPROTO_TCP, TCP_USER_TIMEOUT, GLUE_USER_TIMEOUT_MS))
+        if (!set_int_option(s, IPPROTO_TCP, TCP_NODELAY, 1))
         {
             break;
         }
+
+        /* Best effort, as on Windows: Without it, a lost device is only detected by the OS defaults (about 2 h). */
+        (void)set_int_option(s, SOL_SOCKET, SO_KEEPALIVE, 1);
+        (void)set_int_option(s, IPPROTO_TCP, TCP_KEEPIDLE, GLUE_KEEPALIVE_IDLE_S);
+        (void)set_int_option(s, IPPROTO_TCP, TCP_KEEPINTVL, GLUE_KEEPALIVE_INTVL_S);
+        (void)set_int_option(s, IPPROTO_TCP, TCP_KEEPCNT, GLUE_KEEPALIVE_CNT);
+        (void)set_int_option(s, IPPROTO_TCP, TCP_USER_TIMEOUT, GLUE_USER_TIMEOUT_MS);
 
         result = s;
         s = GLUE_SOCKET_INVALID;
@@ -277,7 +284,7 @@ glue_io glue_socket_send(glue_socket s, void const *buf, size_t len, size_t *mov
     }
     else
     {
-        *moved = bytes_sent;
+        *moved = (size_t)bytes_sent;
         result = GLUE_IO_OK;
     }
 
@@ -302,7 +309,7 @@ glue_io glue_socket_recv(glue_socket s, void *buf, size_t len, size_t *moved)
     }
     else
     {
-        *moved = bytes_received;
+        *moved = (size_t)bytes_received;
         result = GLUE_IO_OK;
     }
 
@@ -311,7 +318,7 @@ glue_io glue_socket_recv(glue_socket s, void *buf, size_t len, size_t *moved)
 
 int glue_poll(glue_pollfd *fds, size_t count, int timeout_ms)
 {
-    return poll(fds, count, timeout_ms);
+    return poll(fds, (nfds_t)count, timeout_ms);
 }
 
 glue_io glue_wakeup_init(glue_wakeup *w)
@@ -323,6 +330,11 @@ glue_io glue_wakeup_init(glue_wakeup *w)
     }
 
     return GLUE_IO_OK;
+}
+
+glue_socket glue_wakeup_handle(glue_wakeup const *w)
+{
+    return *w;
 }
 
 void glue_wakeup_destroy(glue_wakeup *w)

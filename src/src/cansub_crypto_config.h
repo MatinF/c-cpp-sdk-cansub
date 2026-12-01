@@ -47,6 +47,12 @@
 #define MBEDTLS_AESNI_C
 #define MBEDTLS_AESCE_C
 
+/* MinGW: Mbed TLS replaces snprintf() and vsnprintf() through the platform layer there, see
+ * tf_psa_crypto_check_config.h ("MBEDTLS_PLATFORM_C is required on Windows"). */
+#if defined(__MINGW32__)
+#define MBEDTLS_PLATFORM_C
+#endif
+
 /* Threading. */
 #define MBEDTLS_THREADING_C
 #if defined(_WIN32)

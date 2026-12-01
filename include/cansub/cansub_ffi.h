@@ -20,15 +20,19 @@
 
 #ifdef __cplusplus
 extern "C" {
-#else
+#elif defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)
 #include <stdalign.h>
 #endif
 
 #ifndef CANSUB_STATIC_ASSERT
 #ifdef __cplusplus
 #define CANSUB_STATIC_ASSERT(x, m)      static_assert((x), m)
-#else
+#elif defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)
 #define CANSUB_STATIC_ASSERT(x, m)      _Static_assert((x), m)
+#else
+/* C99, or MSVC without /std:c11: The checks are skipped here, and the library's own C11 build still makes them. The
+ * forward declaration keeps the trailing semicolon valid at file scope. */
+#define CANSUB_STATIC_ASSERT(x, m)      struct cansub_static_assert_skipped
 #endif
 #endif
 
@@ -330,6 +334,9 @@ typedef enum cansub_result_code {
     CANSUB_RESULT_NOT_FOUND = -10,
     /** This library does not support the checked item, e.g. the remote API version. */
     CANSUB_RESULT_NOT_SUPPORTED = -11,
+    /** A timeout of the socket glue expired, e.g. a request got no response in time. This library has no timers and
+     * never returns it itself. */
+    CANSUB_RESULT_TIMEOUT = -12,
     /** Internal library error. Fatal for the context, see the result code overview. Corresponds to INT32_MIN. Written
      * as -2147483647 - 1, as the literal 2147483648 does not fit an int, and negating it as an unsigned long draws
      * warning C4146 from MSVC. */
